@@ -4,7 +4,11 @@ param(
 
   [string]$OutputBase = "",
 
-  [switch]$MakeMp3
+  [switch]$MakeMp3,
+
+  # Recorta el silencio final del master (preset "tight", preserva el decay).
+  # Se omite para entradas de video para no desincronizar A/V.
+  [switch]$TrimTrailingSilence
 )
 
 $ErrorActionPreference = "Continue"
@@ -66,6 +70,18 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $inputHasVideo = $videoExts -contains $inputExt
+
+# Recorte de silencio final sobre el WAV master (antes de MP3/MP4 para que
+# hereden el corte). Se omite para video: cambiar la duracion del audio
+# desincronizaria el stream de video.
+if ($TrimTrailingSilence) {
+  if ($inputHasVideo) {
+    Write-Host "Aviso: -TrimTrailingSilence omitido (entrada de video)."
+  } else {
+    Write-Host "[2.5/4] Recortando silencio final (decay-preserving)..."
+    & (Join-Path $PSScriptRoot "trim_trailing_silence.ps1") -Path "$outWav" -InPlace
+  }
+}
 if ($inputHasVideo) {
   Write-Host "[3/4] Rearmando video MP4 con audio masterizado..."
   & ffmpeg -hide_banner -y -i "$InputFile" -i "$outWav" -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 320k -ar 48000 -movflags +faststart "$outMp4"
